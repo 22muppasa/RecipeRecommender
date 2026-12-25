@@ -1,243 +1,134 @@
-# Recipe Recommendation System
+# RecipeRecommender
 
-A full-stack web application that provides intelligent recipe recommendations based on available ingredients using machine learning algorithms and real recipe data from Hugging Face.
+**Ingredient search with progressive dataset indexing.**
 
-## 🚀 Live Demo
+RecipeRecommender is a full-stack recipe discovery application that answers a practical question: what can I cook with the ingredients I already have? It combines a streaming dataset loader, an in-memory inverted index and a lightweight ranking algorithm behind a Flask API and React interface.
 
-**Production URL**: https://60h5imcl0wkv.manus.space
+`Python` · `Flask` · `Information Retrieval` · `React` · `TypeScript`
 
-## ✨ Features
+## What it does
 
-- **🔍 Intelligent Search**: Find recipes by entering available ingredients
-- **🎯 ML-Powered Recommendations**: Uses TF-IDF vectorization and cosine similarity for accurate matching
-- **📊 Similarity Scoring**: Each recommendation shows how well it matches your ingredients
-- **🏷️ Category Filtering**: Browse recipes by cuisine type and meal category
-- **📱 Responsive Design**: Beautiful UI that works on desktop and mobile
-- **🖼️ Real Images**: Authentic food photography from the dataset
-- **📋 Complete Recipe Details**: Ingredients with quantities, step-by-step instructions, cook time, servings, and ratings
-- **🗂️ Real Dataset**: Over 10,000 recipes from Hugging Face `untitledwebsite123/food-recipes`
+- Enter ingredients to retrieve and rank matching recipes.
+- Browse a random sample or filter recipes by category.
+- View recipe instructions, quantities, images where provided, and other available metadata.
+- Start searching after an initial dataset batch loads while the remaining rows are ingested in the background.
 
-## 🏗️ Architecture
+## Architecture
 
-
-### Frontend
-- **React 18** with TypeScript
-- **Tailwind CSS** for styling
-- **shadcn/ui** components
-- **Vite** for build tooling
-
-### Backend
-- **Flask** Python web framework
-- **Simple Recipe Engine** for fast ingredient matching
-- **CSV-based data storage** with in-memory indexing
-- **CORS enabled** for frontend-backend communication
-
-### Machine Learning
-- **TF-IDF Vectorization** for ingredient analysis
-- **Cosine Similarity** for recipe matching
-- **Real-time search** with <2 second response times
-
-## 📁 Project Structure
-
-```
-recipe-recommendation-system/
-├── frontend/                 # React frontend application
-│   ├── src/
-│   │   ├── components/      # React components
-│   │   ├── pages/          # Page components
-│   │   └── lib/            # Utility functions
-│   ├── public/             # Static assets
-│   └── package.json        # Frontend dependencies
-├── backend/                # Flask backend application
-│   ├── src/
-│   │   ├── routes/         # API route handlers
-│   │   ├── data/           # Dataset files
-│   │   ├── static/         # Built frontend files
-│   │   └── main.py         # Flask application entry point
-│   ├── venv/               # Python virtual environment
-│   └── requirements.txt    # Python dependencies
-└── README.md              # This file
+```mermaid
+flowchart LR
+    HF["Hugging Face dataset"] --> PARSE["Stream + parse rows"]
+    PARSE --> LOAD["Initial batch + background loader"]
+    LOAD --> IDX["In-memory recipe store + inverted index"]
+    UI["React / TypeScript"] --> API["Flask REST API"]
+    API --> RANK["Weighted token matching"]
+    IDX --> RANK
+    RANK --> API
+    API --> UI
 ```
 
-## 🚀 Quick Start
+| Layer | Details |
+|---|---|
+| Frontend | React 18, TypeScript, Vite, Tailwind CSS and shadcn/ui |
+| API | Flask blueprints for search, browse, recipe lookup, categories and health |
+| Data ingestion | Hugging Face streaming dataset; engine also supports local CSV input |
+| Search | Ingredient tokenizer, stop-word filtering, inverted token index, weighted overlap |
+| Persistence | Recipe data lives in memory; the Flask user model uses SQLite separately |
 
-### Prerequisites
+### 1. Load progressively
 
-- **Node.js** 18+ and npm
-- **Python** 3.8+
-- **Git**
+The engine processes an initial batch of up to **1,500 accepted recipes**, then starts a background thread to continue ingestion. It tracks seen recipe IDs while re-reading the source to avoid adding duplicates. The intent is to make search usable before the full dataset has loaded; startup and full-load timing are not yet benchmarked.
 
-### 1. Clone the Repository
+### 2. Normalize inconsistent input
+
+The dataset contains list-style ingredient, quantity and instruction fields. The parser preserves placeholder entries during quantity/ingredient alignment and pads the shorter list rather than immediately discarding unmatched entries. Unusable rows lacking ingredients or instructions are skipped.
+
+### 3. Retrieve candidates and rank
+
+For each non-noise token from a query ingredient, the engine retrieves candidate recipe indices from an inverted index. It assigns a contribution of `1 / token_count` for each matching token, accumulates the contributions by candidate recipe and returns the highest-scoring results.
+
+The returned `similarityScore` is capped at 1.0. The active implementation is **heuristic ingredient overlap**, not TF-IDF, cosine similarity, an embedding model or a calibrated probability. A dedicated ranking evaluation is needed to quantify recommendation relevance.
+
+[Search and ingestion implementation](backend/src/simple_recipe_engine.py) · [REST routes](backend/src/routes/recipes_lightweight.py) · [Frontend integration](frontend/src/components/RecipeGridWithBackend.tsx)
+
+## Local development
+
+The checked-in requirements use modern Python packages; Python 3.11+ is a reasonable starting point, and Node.js/npm is required for the frontend. Hugging Face access is needed for the active streaming data source.
+
+The frontend uses same-origin API requests. Build it and let Flask serve both frontend and API on port 5002 rather than assuming a separate Vite development server proxies requests.
+
+From the repository root, on a POSIX shell:
 
 ```bash
-git clone <repository-url>
-cd recipe-recommendation-system
-```
+git clone https://github.com/22muppasa/recipe-recommender.git
+cd recipe-recommender
 
-### 2. Backend Setup
-
-```bash
-# Navigate to backend directory
-cd backend
-
-# Create virtual environment
-python -m venv venv
-
-# Activate virtual environment
-# On Windows:
-venv\Scripts\activate
-# On macOS/Linux:
-source venv/bin/activate
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Start the backend server
-python src/main.py
-```
-
-The backend will start on `http://localhost:5002`
-
-### 3. Frontend Setup (Development)
-
-```bash
-# Navigate to frontend directory
 cd frontend
-
-# Install dependencies
 npm install
-
-# Start development server
-npm run dev
-```
-
-The frontend will start on `http://localhost:5173`
-
-### 4. Production Build
-
-```bash
-# Build frontend for production
-cd frontend
 npm run build
+mkdir -p ../backend/src/static
+cp -R dist/. ../backend/src/static/
 
-# Copy built files to backend static directory
-cp -r dist/* ../backend/src/static/
-
-# Start production server
 cd ../backend
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+mkdir -p src/database
 python src/main.py
 ```
 
-Access the application at `http://localhost:5002`
+On Windows, use PowerShell activation `.\.venv\Scripts\Activate.ps1` and equivalent file-copy/directory commands.
 
-## 🔧 Configuration
+Open `http://localhost:5002`. A clean install and deployed live demo have not been revalidated; these commands are based on source configuration, not a claimed test run.
 
-### Environment Variables
+## API
 
-Create a `.env` file in the backend directory:
+| Method | Route | Purpose |
+|---|---|---|
+| POST | `/api/recipes/search` | Rank recipes by a list of ingredient strings |
+| GET | `/api/recipes/random?count=6` | Random sample, capped at 50 |
+| GET | `/api/recipes/by-category/<category>` | Recipes in a category |
+| GET | `/api/recipes/categories` | List available categories |
+| GET | `/api/recipes/<recipe_id>` | Recipe detail lookup |
+| GET | `/api/health` | Current loading/indexing indicators |
 
-```env
-FLASK_ENV=production
-FLASK_DEBUG=False
-PORT=5002
-```
-
-### Dataset Configuration
-
-The application uses a curated dataset from Hugging Face. The dataset file should be placed in `backend/src/data/recipes_deploy_10k.csv`.
-
-## 📊 API Endpoints
-
-### Recipe Search
-```http
-POST /api/recipes/search
-Content-Type: application/json
-
-{
-  "ingredients": ["chicken", "rice", "onion"],
-  "top_n": 6
-}
-```
-
-### Get Random Recipes
-```http
-GET /api/recipes/random?count=20
-```
-
-### Get Recipes by Category
-```http
-GET /api/recipes/by-category/Chicken%20Breast
-```
-
-### Get Categories
-```http
-GET /api/recipes/categories
-```
-
-### Health Check
-```http
-GET /api/health
-```
-
-## 🧪 Testing
-
-### Backend Testing
+### Try the API
 
 ```bash
-cd backend
-source venv/bin/activate
-
-# Test the API endpoints
 curl http://localhost:5002/api/health
+
 curl -X POST http://localhost:5002/api/recipes/search \
   -H "Content-Type: application/json" \
-  -d '{"ingredients": ["chicken", "rice"], "top_n": 3}'
+  -d '{"ingredients":["chicken","rice","onion"],"top_n":3}'
 ```
 
-### Frontend Testing
+The health response includes recipe count, category count, dataset-loaded and search-ready indicators; it currently does not expose a definitive full-ingestion progress signal.
 
-```bash
-cd frontend
-npm test
+## Repository map
+
+```text
+backend/
+  src/main.py                       Flask app and static frontend
+  src/routes/recipes_lightweight.py Search and browse endpoints
+  src/simple_recipe_engine.py       Streaming ingestion and ranking
+  src/models/                       User model
+  requirements.txt                  Python dependencies
+frontend/
+  src/components/                   Search, recipe grid and details
+  src/pages/                        Application pages
+  package.json                      Build and lint scripts
 ```
 
-## 🔍 How It Works
+## Engineering roadmap
 
-### 1. Data Processing
-- Recipes are loaded from CSV format
-- R-style list notation `c("item1", "item2")` is parsed into Python lists
-- Ingredient indexing creates fast lookup tables
+This is an application prototype with an implemented retrieval pipeline. No verified production uptime, dataset size, ranking accuracy or query-speed claim is made.
 
-### 2. Search Algorithm
-- User ingredients are tokenized and cleaned
-- TF-IDF-like scoring matches ingredients to recipes
-- Results are ranked by similarity score
-- Top matches are returned with metadata
+- **Correctness:** add fixture-based tests for quantities, malformed rows, duplicate IDs, empty queries and ranking ties.
+- **Reliability:** synchronize background updates with readers, expose load progress and use readiness checks tied to successful indexing.
+- **Ranking evaluation:** create labeled queries and compare weighted overlap with a simple TF-IDF or BM25 baseline using Precision@K and nDCG@K.
+- **Performance:** record startup time, memory footprint and p50/p95 query latency with dataset snapshots and reproducible benchmark commands.
+- **Deployment:** externalize configuration and secrets, restrict CORS, disable debug mode and use a production WSGI server. The current development server should not be exposed publicly.
 
-### 3. Category Filtering
-- Recipes are grouped by category from the dataset
-- Dynamic category buttons are generated
-- Filtering works in combination with search
+## Dataset and attribution
 
-## 🚀 Deployment
-
-### Local Deployment
-```bash
-# Build and start the application
-cd frontend && npm run build
-cp -r dist/* ../backend/src/static/
-cd ../backend && python src/main.py
-```
-
-### Production Deployment
-The application is designed to be deployed on platforms like:
-- **Heroku**
-- **Railway**
-- **DigitalOcean App Platform**
-- **AWS Elastic Beanstalk**
-
-Ensure the following for production:
-- Set `FLASK_ENV=production`
-- Use a production WSGI server like Gunicorn
-- Configure proper CORS settings
-- Set up proper logging
+The configured dataset identifier is `untitledwebsite123/food-recipes` on Hugging Face. Dataset and image rights, availability and completeness should be verified before redistributing content or running a public service. The project implements retrieval and presentation over existing recipe data; it does not claim to author those recipes or train a recommendation model.
