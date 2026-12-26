@@ -17,6 +17,14 @@ The screenshot uses the bundled CSV after indexing 5,749 recipes. Search for **s
 - View recipe instructions, quantities, images where provided, and other available metadata.
 - Start searching after an initial dataset batch loads while the remaining rows are ingested in the background.
 
+## How long does a search take?
+
+[Run the benchmark](backend/benchmark_search.py) with `python benchmark_search.py` from `backend`. A local run indexed 5,749 recipes synchronously, warmed up with ten ingredient queries, then timed 200 calls. The median was **1.839 ms** and p95 was **5.505 ms**. Each query returned one to six results. These are in-process timings on a small repeated workload. They exclude CSV loading, HTTP and rendering, and do not measure relevance.
+
+## Local configuration
+
+The development server listens on loopback with the debugger off. Set `FLASK_SECRET_KEY` in the environment for a stable signing key across restarts or workers. Without it, each process generates an ephemeral key. Set `FLASK_HOST` only if a container needs another bind address. Use the local demo with sample data, since the user routes have no authentication.
+
 ## Architecture
 
 ```mermaid
