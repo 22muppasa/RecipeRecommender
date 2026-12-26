@@ -7,7 +7,6 @@ from collections import defaultdict, Counter
 import math
 import random
 import io
-from datasets import load_dataset
 import threading  # ✅ NEW
 
 # Set up logging
@@ -243,6 +242,7 @@ class SimpleRecipeEngine:
         """
         if self.is_hf_dataset:
             logger.info(f"📂 Streaming recipes from Hugging Face dataset: {self.data_source}")
+            from datasets import load_dataset
             dataset = load_dataset(self.data_source, split='train', streaming=True)
             for idx, row in enumerate(dataset):
                 yield idx, row

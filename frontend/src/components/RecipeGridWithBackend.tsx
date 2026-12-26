@@ -240,7 +240,7 @@ const RecipeGridWithBackend: React.FC<RecipeGridWithBackendProps> = ({ searchQue
   return (
     <section id="recipes" className="py-20 px-6">
       <div className="max-w-7xl mx-auto">
-        <div className="text-center mb-16">
+        <div className="flex flex-col items-center text-center gap-2 mb-10">
           <SplitText
             text={getDisplayTitle()}
             tag="h2"

@@ -26,13 +26,12 @@ def initialize_recipe_engine():
         return True
     
     try:
-        # Use the Hugging Face dataset
-        hf_dataset_name = "untitledwebsite123/food-recipes"
+        # Use the local CSV when configured, otherwise stream the default dataset.
+        data_source = os.environ.get("RECIPE_SOURCE", "untitledwebsite123/food-recipes")
         
-        logger.info(f"🚀 Initializing simple recipe engine with Hugging Face dataset: {hf_dataset_name}")
+        logger.info(f"🚀 Initializing simple recipe engine with source: {data_source}")
         
-        # The SimpleRecipeEngine is now designed to handle the HF dataset name directly
-        recipe_engine = SimpleRecipeEngine(hf_dataset_name)
+        recipe_engine = SimpleRecipeEngine(data_source)
         
         # Load the recipes
         if not recipe_engine.load_recipes():

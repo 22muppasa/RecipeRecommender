@@ -6,6 +6,10 @@ RecipeRecommender is a full-stack recipe discovery application that answers a pr
 
 `Python` · `Flask` · `Information Retrieval` · `React` · `TypeScript`
 
+![Salmon search in the running React and Flask app](recipe-search.jpg)
+
+The screenshot uses the bundled CSV after indexing 5,749 recipes. Search for **salmon** to reproduce the result. Some recipes lack usable image URLs and display a fallback photograph.
+
 ## What it does
 
 - Enter ingredients to retrieve and rank matching recipes.
@@ -53,15 +57,15 @@ The returned `similarityScore` is capped at 1.0. The active implementation is **
 
 ## Local development
 
-The checked-in requirements use modern Python packages; Python 3.11+ is a reasonable starting point, and Node.js/npm is required for the frontend. Hugging Face access is needed for the active streaming data source.
+The checked-in requirements use modern Python packages; Python 3.11+ is a reasonable starting point, and Node.js/npm is required for the frontend. Set RECIPE_SOURCE to an existing local CSV path, or leave it unset for the default Hugging Face stream.
 
 The frontend uses same-origin API requests. Build it and let Flask serve both frontend and API on port 5002 rather than assuming a separate Vite development server proxies requests.
 
 From the repository root, on a POSIX shell:
 
 ```bash
-git clone https://github.com/22muppasa/recipe-recommender.git
-cd recipe-recommender
+git clone https://github.com/22muppasa/RecipeRecommender.git
+cd RecipeRecommender
 
 cd frontend
 npm install
@@ -74,7 +78,7 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 mkdir -p src/database
-python src/main.py
+RECIPE_SOURCE="$PWD/src/data/recipes_deploy_10k.csv" python -m flask --app src.main run --host 127.0.0.1 --port 5002
 ```
 
 On Windows, use PowerShell activation `.\.venv\Scripts\Activate.ps1` and equivalent file-copy/directory commands.
