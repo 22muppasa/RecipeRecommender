@@ -7,7 +7,7 @@ from collections import defaultdict, Counter
 import math
 import random
 import io
-import threading  # ✅ NEW
+import threading
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
@@ -25,13 +25,13 @@ class SimpleRecipeEngine:
         self.categories = []
         self.ingredient_index = defaultdict(set)  # ingredient -> set of recipe indices
 
-        # NEW: background loading controls
+        # background loading controls
         self.initial_limit = initial_limit
         self.background_load = background_load
         self._background_started = False
         self.fully_loaded = False
 
-        # NEW: track IDs we've already added so we can safely re-scan the dataset
+        # track IDs we've already added so we can safely re-scan the dataset
         self._seen_ids = set()
 
         self.is_hf_dataset = (
@@ -98,7 +98,7 @@ class SimpleRecipeEngine:
     def parse_r_list(self, r_string):
         """
         Parse R c(\"...\") lists or split plain text for INSTRUCTIONS.
-        This is the exact behavior you approved—do not change.
+        Preserve the order of steps in the source.
         """
         if not r_string or str(r_string).strip().lower() == 'nan':
             return []
@@ -140,7 +140,7 @@ class SimpleRecipeEngine:
         return finalize(parts)
 
     # -----------------------------
-    # NEW: Robust R-vector extractor for INGREDIENTS/QUANTITIES
+    # Robust R-vector extractor for INGREDIENTS/QUANTITIES
     # -----------------------------
     @staticmethod
     def _parse_r_vector_keep_placeholders(s: str):
@@ -401,17 +401,22 @@ class SimpleRecipeEngine:
             return "Hard"
 
     def search_recipes(self, search_ingredients, top_n=6):
-        if not search_ingredients:
+        if not search_ingredients or top_n <= 0:
             return []
         try:
             logger.info(f"🔍 Searching for: {search_ingredients}")
             recipe_scores = defaultdict(float)
             for ingredient in search_ingredients:
-                for word in self.extract_ingredient_words(ingredient):
-                    if word in self.ingredient_index:
-                        for recipe_idx in self.ingredient_index[word]:
-                            recipe_scores[recipe_idx] += 1.0 / max(len(self.extract_ingredient_words(ingredient)), 1)
-            sorted_recipes = sorted(recipe_scores.items(), key=lambda x: x[1], reverse=True)
+                words = self.extract_ingredient_words(ingredient)
+                if not words:
+                    continue
+                weight = 1.0 / len(words)
+                for word in words:
+                    for recipe_idx in self.ingredient_index.get(word, ()):
+                        recipe_scores[recipe_idx] += weight
+
+            # Ties follow CSV order regardless of the order of query tokens.
+            sorted_recipes = sorted(recipe_scores.items(), key=lambda pair: (-pair[1], pair[0]))
             results = []
             for recipe_idx, score in sorted_recipes[:top_n]:
                 if score > 0:
@@ -456,8 +461,8 @@ class SimpleRecipeEngine:
     def process_recipe_row(self, row, index):
         """
         Process a single recipe row.
-        - INSTRUCTIONS parsing remains as-is (your approved logic).
-        - INGREDIENTS/QUANTITIES now use a strict R-vector extractor + padding alignment.
+        - Parse preparation steps separately from ingredients.
+        - Align the R-style ingredient and quantity vectors before indexing.
         """
         try:
             # Raw fields
@@ -469,7 +474,6 @@ class SimpleRecipeEngine:
             ing_parts = self._parse_r_vector_keep_placeholders(ing_parts_raw)
             ing_quants = self._parse_r_vector_keep_placeholders(ing_quants_raw)
 
-            # Keep your exact instruction parsing
             instructions = self.parse_r_list(instructions_raw)
 
             if not ing_parts or not instructions:
