@@ -1,5 +1,7 @@
 # RecipeRecommender
 
+[![Recipe search](https://github.com/22muppasa/RecipeRecommender/actions/workflows/search.yml/badge.svg)](https://github.com/22muppasa/RecipeRecommender/actions/workflows/search.yml)
+
 **Ingredient search with progressive dataset indexing.**
 
 RecipeRecommender is a full-stack recipe discovery application that answers a practical question: what can I cook with the ingredients I already have? It combines a streaming dataset loader, an in-memory inverted index and a lightweight ranking algorithm behind a Flask API and React interface.
@@ -19,7 +21,21 @@ The screenshot uses the bundled CSV after indexing 5,749 recipes. Search for **s
 
 ## How long does a search take?
 
-[Run the benchmark](backend/benchmark_search.py) with `python benchmark_search.py` from `backend`. A local run indexed 5,749 recipes synchronously, warmed up with ten ingredient queries, then timed 200 calls. The median was **1.839 ms** and p95 was **5.505 ms**. Each query returned one to six results. These are in-process timings on a small repeated workload. They exclude CSV loading, HTTP and rendering, and do not measure relevance.
+[Run the benchmark](backend/benchmark_search.py) with `python benchmark_search.py` from `backend`. An earlier local run before the tie-break update indexed 5,749 recipes synchronously, warmed up with ten ingredient queries, then timed 200 calls. The median was **1.839 ms** and p95 was **5.505 ms**. Each query returned one to six results. These are in-process timings on a small repeated workload. They exclude CSV loading, HTTP and rendering, and do not measure relevance.
+
+The updated engine tokenizes each query ingredient once. In a second local run with the same 5,749 recipes and 200 warm searches, median latency was **0.495 ms** and p95 was **1.413 ms**. These are separate observations on a development machine. They are not a controlled speedup estimate.
+
+## Check the ranking locally
+
+Run these commands from the repository root with Python 3.11. The CSV path uses only the standard library. No model download, API keys or server are required.
+
+```sh
+cd backend
+python -m unittest -v test_search
+python benchmark_search.py
+```
+
+[Six fixture tests](backend/test_search.py) cover empty queries, equal scores, weighted matches, missing quantities, duplicate IDs, malformed rows and result limits. A query for “basil tomato” gives each word half a point. A recipe containing both gets one point, and equally scored recipes keep their input order. The [CI workflow](.github/workflows/search.yml) checks these rules and runs the bundled CSV benchmark on each push and pull request. Timings vary by runner and are informational.
 
 ## Local configuration
 
@@ -133,13 +149,13 @@ frontend/
 
 ## Engineering roadmap
 
-This is an application prototype with an implemented retrieval pipeline. No verified production uptime, dataset size, ranking accuracy or query-speed claim is made.
+The local benchmark characterizes one CSV and query list. Production latency, uptime and ranking quality remain unmeasured.
 
-- **Correctness:** add fixture-based tests for quantities, malformed rows, duplicate IDs, empty queries and ranking ties.
-- **Reliability:** synchronize background updates with readers, expose load progress and use readiness checks tied to successful indexing.
-- **Ranking evaluation:** create labeled queries and compare weighted overlap with a simple TF-IDF or BM25 baseline using Precision@K and nDCG@K.
-- **Performance:** record startup time, memory footprint and p50/p95 query latency with dataset snapshots and reproducible benchmark commands.
-- **Deployment:** externalize configuration and secrets, restrict CORS, disable debug mode and use a production WSGI server. The current development server should not be exposed publicly.
+- **Correctness** — Extend the fixture checks to compare streaming ingestion with the synchronous index.
+- **Reliability** — synchronize background updates with readers, expose load progress and use readiness checks tied to successful indexing.
+- **Ranking evaluation** — create labeled queries and compare weighted overlap with a simple TF-IDF or BM25 baseline using Precision@K and nDCG@K.
+- **Performance** — Measure memory, cold startup and end-to-end HTTP latency separately from warm search.
+- **Deployment** — restrict CORS, require stable signing configuration and use a production WSGI server. The current development server should not be exposed publicly.
 
 ## Dataset and attribution
 

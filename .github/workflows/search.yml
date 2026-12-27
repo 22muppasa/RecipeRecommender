@@ -1,0 +1,20 @@
+name: Recipe search
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  search:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check parsing and ranking on fixtures
+        run: python -m unittest -v test_search
+      - name: Check the bundled CSV and collect timings
+        run: python benchmark_search.py
